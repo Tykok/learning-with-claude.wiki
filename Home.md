@@ -7,6 +7,7 @@ code disagree, the code is right and the page is history.
 
 ## Specs — what a feature was meant to be
 
+- [2026-09-10](Spec-2026-09-10-pilot) — Pilot — a measured delegation score, read from the conversation itself
 - [2026-09-07](Spec-2026-09-07-coach-mode) — Coach mode — the dev writes the code, Claude challenges it
 - [2026-08-09](Spec-2026-08-09-claude-code-plugin) — Claude Learner — a real Claude Code plugin
 - [2026-08-06](Spec-2026-08-06-hosted-apt-repo) — Claude Learner — a real hosted apt repository
