@@ -103,14 +103,28 @@ or the transcript path does not exist. It does **not** require a git repo (decis
 Verified against a live transcript: real prompts are `type == "user"` with `isMeta` false and a
 **string** `message.content`. Everything else on that type is machinery — `tool_result` arrays,
 `<local-command-…>` wrappers, `<command-name>` slash-command echoes, `<system-reminder>`
-blocks. The filter drops all of them:
+blocks.
 
-```
-select(.type == "user"
-       and ((.isMeta // false) | not)
-       and (.message.content | type == "string")
-       and (.message.content | test("^<(local-command|command-name|system-reminder)") | not))
-```
+**Classify by stripping, not by prefix.** An earlier version of this section rejected any
+content matching `^<(local-command|command-name|system-reminder)`, which was wrong and was
+caught in review during implementation: the harness legitimately prepends a
+`<system-reminder>` block ahead of the developer's real text **inside the same message**, so a
+prefix test discards a genuine prompt whole — `prompts` undercounts and `pw_med`, `pw_min` and
+`burst` are corrupted, with nothing surfaced.
+
+So: strip the wrapper blocks out of the content, then judge what remains. A message is a real
+prompt when something substantive survives the strip. What gets stripped —
+`<system-reminder>…</system-reminder>`, the `<local-command-…>` family (caveat, stdout and
+siblings), and the `<command-name>` / `<command-message>` / `<command-args>` trio — is removed
+with a non-greedy dotall `gsub` per block, never one pattern spanning two blocks, or real text
+between two reminders would be swallowed with them.
+
+A bare slash-command echo and a bare caveat wrapper still reduce to empty, so they are still
+rejected: the previous behaviour is preserved on everything it got right.
+
+**Word counts are computed on the stripped text**, not on the raw content. Otherwise reminder
+boilerplate inflates `pw_med` for every prompt that happens to carry one, and the `direction`
+axis reads a terse prompt as a detailed one.
 
 ### 3.2 Counters written to the queue
 
@@ -308,7 +322,9 @@ once before flipping the switch.
 
 Following the existing `test.sh` style — POSIX `sh`, fixtures, no framework:
 
-1. **Prompt isolation** — a fixture JSONL containing a `tool_result`, an `isMeta` line, a `<local-command-…>` wrapper, a `<command-name>` echo and two real prompts must yield exactly 2.
+1. **Prompt isolation** — a fixture JSONL containing a `tool_result`, an `isMeta` line, a `<local-command-…>` wrapper, a `<command-name>` echo and two real prompts must yield exactly 2. A second fixture whose single prompt is a `<system-reminder>` block followed by a genuine sentence must yield exactly 1, with a word count covering only the sentence — this is the case the prefix filter got wrong (§3.1).
+9. **Every counter pinned** — one literal assertion on the whole queue line, with only the transcript path substituted, so the field order and all thirteen values are fixed at once; the spec calls that line an interface, so it should be hard to change silently. Plus a fixture with three prompts inside one five-minute window, asserting `burst=3`, since a fixture whose prompts are further apart never runs the sliding window at all.
+10. **The scratch-independence test must discriminate** — plant `$TMPDIR/claude-learner-<sid>.*` files carrying values that differ from the transcript's truth, then assert the queue line still carries the transcript's. Merely deleting files that were never created compares two identical runs and cannot fail.
 2. **No repo** — `pilot-record.sh` in a directory that is not a git repo must still queue a line, with `repo=-`. This is decision 8 and it is the assertion that will catch a regression to Learner's usual early exit.
 3. **Opt-in** — with `pilotEnabled` false, all three hooks are inert; nothing is written anywhere.
 4. **No scratch dependency** — `pilot-record.sh` must produce identical counters with the `TMPDIR` scratch files deleted first, which is the race in decision 10 made into a test.
