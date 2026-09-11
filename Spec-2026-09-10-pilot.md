@@ -207,13 +207,32 @@ skipped, not zeroed (decision 7). Fewer than 4 assessable sessions on an axis re
 
 Profile, from thresholds on the vector — first matching row wins:
 
-| Profile | Rule |
-|---------|------|
-| `Pilot` | direction, verification and contradiction all ≥ 70 |
-| `Co-pilot` | verification ≥ 50 and contradiction ≥ 50 |
-| `Observer` | verification ≥ 50, contradiction < 50 |
-| `Passenger` | verification < 50, contradiction < 50, direction ≥ 25 |
-| `Cargo` | direction < 25 and contradiction < 25 |
+| # | Profile | Rule |
+|---|---------|------|
+| 1 | `Pilot` | direction ≥ 70 and verification ≥ 70 and contradiction ≥ 70 |
+| 2 | `Co-pilot` | verification ≥ 50 and contradiction ≥ 50 |
+| 3 | `Observer` | verification ≥ 50 |
+| 4 | `Backseat` | contradiction ≥ 50 |
+| 5 | `Cargo` | direction < 25 and contradiction < 25 |
+| 6 | `Passenger` | everything else |
+
+**This table is exhaustive by construction, and that is a property to preserve, not an
+accident.** An earlier five-row version was not, and the gaps were found during
+implementation: the vector `verification < 50, contradiction ≥ 50` matched no row at all — a
+dev who argues with the output but never reads it, which is an ordinary pattern rather than an
+unreachable corner — and so did `direction < 25, verification < 50, contradiction` between 25
+and 50.
+
+Two things close those gaps and both must survive future edits. First, `Backseat` exists as
+its own row rather than folded into a neighbour: it is the most actionable vector in the
+table, because it points straight at the verification manoeuvre, and burying it would hide the
+one thing that dev should change. Second, **row 6 carries no condition at all.** That is what
+makes it a true catch-all. Its predecessor carried `direction ≥ 25`, which is precisely what
+opened the second gap. Do not "tidy" a condition back onto it.
+
+Rows 3 and 4 read as single conditions because first-match-wins has already excluded their
+counterparts: reaching row 3 means row 2 failed with `verification ≥ 50` true, which forces
+`contradiction < 50`; reaching row 4 means row 3 failed, which forces `verification < 50`.
 
 No profile is rendered until `direction`, `verification` and `contradiction` each have at least
 4 assessable sessions — the same floor as the index. Until then the dashboard shows the axes it
